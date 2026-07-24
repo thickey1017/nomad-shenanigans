@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Nomad OS — Balloon Pop</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎈</text></svg>" />
+  <style>
+    :root {
+      --navy: #0b1020;
+      --navy-2: #131a35;
+      --teal: #16d6c6;
+      --teal-deep: #0aa89a;
+      --ink: #f3f6ff;
+      --muted: #9fb0d6;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: radial-gradient(120% 120% at 50% 0%, #1a2350 0%, var(--navy) 55%, #05070f 100%);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: manipulation;
+    }
+    #app { position: fixed; inset: 0; }
+
+    .screen {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+      transition: opacity .5s ease;
+    }
+    .hidden { opacity: 0; pointer-events: none; }
+    .gone { display: none !important; }
+
+    /* ---------- Lobby ---------- */
+    .brand { letter-spacing: .32em; font-size: 13px; color: var(--teal); text-transform: uppercase; font-weight: 700; margin-bottom: 10px; }
+    h1 { font-size: clamp(30px, 8vw, 64px); margin: 0 0 8px; font-weight: 800; line-height: 1.02; }
+    .sub { color: var(--muted); max-width: 32ch; margin: 0 auto 30px; font-size: clamp(14px, 3.6vw, 18px); line-height: 1.5; }
+
+    .form { display: flex; flex-direction: column; gap: 14px; width: min(360px, 86vw); }
+    .input {
+      font-size: 22px; text-align: center; padding: 16px; border-radius: 16px;
+      border: 2px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--ink);
+      outline: none; font-weight: 700; transition: border-color .2s, box-shadow .2s;
+    }
+    .input.code { letter-spacing: .22em; text-transform: uppercase; }
+    .input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(22,214,198,.18); }
+    .input.err { animation: shake .4s; border-color: #ff5a7a; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+
+    .btn {
+      font-size: 18px; font-weight: 800; letter-spacing: .02em; cursor: pointer;
+      padding: 16px 22px; border-radius: 16px; border: none; color: #04201d;
+      background: linear-gradient(180deg, var(--teal), var(--teal-deep));
+      box-shadow: 0 10px 30px rgba(22,214,198,.35);
+      transition: transform .1s ease, box-shadow .2s ease, opacity .2s;
+    }
+    .btn:active { transform: translateY(2px) scale(.99); box-shadow: 0 6px 18px rgba(22,214,198,.3); }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.ghost { background: rgba(255,255,255,.08); color: var(--ink); box-shadow: none; border: 1px solid rgba(255,255,255,.16); }
+
+    .roster { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: min(420px, 88vw); margin: 0 auto 22px; max-height: 34vh; overflow-y: auto; }
+    .chip { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 15px; }
+    .chip.me { background: rgba(22,214,198,.18); border-color: rgba(22,214,198,.5); }
+    .roster .empty { color: var(--muted); font-weight: 500; }
+
+    .live { margin-top: 26px; color: var(--muted); font-size: 14px; min-height: 20px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); margin-right: 6px; box-shadow: 0 0 10px var(--teal); animation: pulse 1.6s infinite; vertical-align: middle; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+    /* ---------- HUD ---------- */
+    #hud {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+      display: flex; align-items: center; gap: 14px;
+      padding: 14px clamp(14px, 4vw, 28px);
+      background: linear-gradient(180deg, rgba(5,7,15,.75), rgba(5,7,15,0));
+      pointer-events: none;
+    }
+    #hud .hbrand { font-weight: 800; letter-spacing: .04em; font-size: 15px; white-space: nowrap; }
+    #hud .hbrand span { color: var(--teal); }
+    .bar { flex: 1; height: 14px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.4); }
+    .bar > div { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--teal), #7cf9c0); transition: width .18s ease; }
+    .count { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 15px; white-space: nowrap; }
+
+    /* ---------- Leaderboard ---------- */
+    #board {
+      position: absolute; top: 56px; right: clamp(10px, 3vw, 24px); z-index: 45;
+      width: min(230px, 46vw); max-height: 60vh; overflow: hidden;
+      background: rgba(9,13,28,.72); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,.12); border-radius: 16px;
+      padding: 12px 12px 8px; font-size: 14px;
+      box-shadow: 0 12px 40px rgba(0,0,0,.4);
+    }
+    #board h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--teal); }
+    #board ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    #board li {
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px;
+      background: rgba(255,255,255,.04); transition: background .2s;
+    }
+    #board li.me { background: rgba(22,214,198,.16); box-shadow: inset 0 0 0 1px rgba(22,214,198,.4); }
+    #board .rank { width: 20px; text-align: center; font-weight: 800; color: var(--muted); }
+    #board .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    #board .sc { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--teal); }
+    #board.reveal-board { position: static; width: min(360px, 86vw); margin: 26px auto 0; max-height: none; }
+
+    /* ---------- Balloons ---------- */
+    #field { position: absolute; inset: 0; z-index: 10; overflow: hidden; }
+    .balloon {
+      position: absolute; width: 58px; height: 72px; margin-left: -29px; margin-top: -36px;
+      cursor: pointer; will-change: transform; transform-origin: center bottom;
+      animation: bob 3.4s ease-in-out infinite;
+    }
+    .balloon .body {
+      width: 100%; height: 100%;
+      background:
+        radial-gradient(closest-side at 34% 28%, rgba(255,255,255,.85), rgba(255,255,255,0) 45%),
+        radial-gradient(closest-side at 50% 42%, hsl(var(--h) 85% 62%), hsl(var(--h) 80% 46%) 78%);
+      border-radius: 49% 49% 47% 47% / 55% 55% 45% 45%;
+      box-shadow: inset -6px -10px 16px rgba(0,0,0,.18), 0 8px 18px rgba(0,0,0,.28);
+      position: relative;
+    }
+    .balloon .body::after { /* knot */
+      content: ""; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+      border-left: 6px solid transparent; border-right: 6px solid transparent;
+      border-top: 9px solid hsl(var(--h) 80% 44%);
+    }
+    .balloon .string {
+      position: absolute; bottom: -34px; left: 50%; width: 1px; height: 34px;
+      background: rgba(255,255,255,.35); transform: translateX(-50%);
+    }
+    @keyframes bob { 0%,100%{transform:translateY(0) rotate(-2deg)} 50%{transform:translateY(-14px) rotate(2deg)} }
+    .pop-anim { transform: scale(1.5); opacity: 0; transition: transform .18s ease, opacity .18s ease; }
+
+    #field.rise .balloon {
+      transition: transform 2.6s cubic-bezier(.4,.05,.35,1), opacity 2.6s ease;
+      animation: none;
+    }
+
+    /* Name popups on pop */
+    .namepop {
+      position: fixed; z-index: 55; transform: translate(-50%, -50%);
+      font-weight: 800; font-size: 15px; pointer-events: none; white-space: nowrap;
+      text-shadow: 0 1px 6px rgba(0,0,0,.6); animation: namefloat 1s ease-out forwards;
+    }
+    @keyframes namefloat {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -160%) scale(1.05); }
+    }
+
+    /* Countdown overlay */
+    #countdown { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    #countdown b { font-size: clamp(90px, 30vw, 240px); font-weight: 900; color: var(--teal); text-shadow: 0 0 40px rgba(22,214,198,.6); }
+    .cd-anim { animation: cd .9s ease forwards; }
+    @keyframes cd { 0%{transform:scale(.4);opacity:0} 30%{opacity:1} 100%{transform:scale(1.6);opacity:0} }
+
+    /* Dramatic reveal countdown number */
+    #countdown b.rev { font-size: clamp(140px, 46vw, 460px); text-shadow: 0 0 70px currentColor, 0 0 20px #fff; }
+    .slam { animation: slam .78s cubic-bezier(.2,.85,.25,1) forwards; }
+    @keyframes slam {
+      0%   { transform: scale(3.4); opacity: 0; filter: blur(16px); }
+      22%  { opacity: 1; }
+      45%  { transform: scale(.86); filter: blur(0); }
+      62%  { transform: scale(1.08); }
+      100% { transform: scale(1); opacity: 0; }
+    }
+    #countdown b.buildup { font-size: clamp(40px, 11vw, 96px); color: var(--muted); letter-spacing: .05em; animation: pulseText 1s ease-in-out infinite; }
+    @keyframes pulseText { 0%,100%{transform:scale(1);opacity:.55} 50%{transform:scale(1.08);opacity:1} }
+
+    /* Full-screen flash */
+    #flash { position: fixed; inset: 0; z-index: 70; pointer-events: none; opacity: 0; background: #fff; mix-blend-mode: screen; }
+
+    /* Screen shake (applied to #app; slight scale hides edge bleed) */
+    #app.rumble { animation: rumble .16s linear infinite; }
+    @keyframes rumble {
+      0%{transform:scale(1.04) translate(0,0)} 25%{transform:scale(1.04) translate(-4px,3px)}
+      50%{transform:scale(1.04) translate(3px,-4px)} 75%{transform:scale(1.04) translate(-3px,-2px)} 100%{transform:scale(1.04) translate(0,0)}
+    }
+    #app.quake { animation: quake .45s cubic-bezier(.36,.07,.19,.97); }
+    @keyframes quake {
+      0%{transform:scale(1.05) translate(0,0) rotate(0)} 15%{transform:scale(1.06) translate(-16px,10px) rotate(-1.2deg)}
+      30%{transform:scale(1.06) translate(14px,-12px) rotate(1.2deg)} 45%{transform:scale(1.05) translate(-12px,-8px) rotate(-.8deg)}
+      60%{transform:scale(1.05) translate(10px,10px) rotate(.6deg)} 80%{transform:scale(1.04) translate(-6px,4px)} 100%{transform:scale(1) translate(0,0)}
+    }
+    #app.bigquake { animation: bigquake .7s cubic-bezier(.36,.07,.19,.97); }
+    @keyframes bigquake {
+      0%{transform:scale(1.12) translate(0,0) rotate(0)} 10%{transform:scale(1.12) translate(-30px,18px) rotate(-2deg)}
+      25%{transform:scale(1.12) translate(26px,-22px) rotate(2deg)} 40%{transform:scale(1.1) translate(-22px,-16px) rotate(-1.5deg)}
+      55%{transform:scale(1.09) translate(18px,16px) rotate(1.2deg)} 70%{transform:scale(1.07) translate(-12px,8px) rotate(-.6deg)}
+      85%{transform:scale(1.04) translate(8px,-6px)} 100%{transform:scale(1) translate(0,0)}
+    }
+
+    /* ---------- Reveal ---------- */
+    #fireworks { position: absolute; inset: 0; z-index: 20; }
+    #reveal { z-index: 30; }
+    #reveal .kicker { color: var(--teal); letter-spacing: .3em; text-transform: uppercase; font-weight: 800; font-size: clamp(12px, 3vw, 16px); margin-bottom: 18px; opacity: 0; transform: translateY(16px); }
+    #reveal .big { font-size: clamp(34px, 9vw, 92px); font-weight: 900; line-height: 1.02; margin: 0; opacity: 0; transform: translateY(24px) scale(.96); }
+    #reveal .big em { font-style: normal; color: var(--teal); text-shadow: 0 0 40px rgba(22,214,198,.45); }
+    #reveal .line { color: var(--ink); font-size: clamp(18px, 4.5vw, 30px); margin-top: 20px; opacity: 0; transform: translateY(20px); }
+    #reveal .line b { color: #fff; }
+    #reveal .cta { margin-top: 34px; opacity: 0; }
+    .revealIn { animation: revIn .9s cubic-bezier(.2,.7,.2,1) forwards; }
+    @keyframes revIn { to { opacity: 1; transform: translateY(0) scale(1); } }
+    .slamIn { animation: slamIn .85s cubic-bezier(.2,.9,.3,1.5) forwards; }
+    @keyframes slamIn {
+      0%   { opacity: 0; transform: translateY(0) scale(2.6); filter: blur(16px); }
+      55%  { opacity: 1; filter: blur(0); }
+      72%  { transform: scale(.93); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- LOBBY -->
+  <section id="lobby" class="screen">
+    <!-- step 1: passcode -->
+    <div id="passStep">
+      <div class="brand">Nomad OS</div>
+      <h1>🎈 Balloon Pop</h1>
+      <p class="sub">Enter the passcode to join the room. Pop balloons together fast enough to trigger the reveal.</p>
+      <form class="form" id="passform" autocomplete="off">
+        <input class="input code" id="passinput" placeholder="PASSCODE" inputmode="text" autocapitalize="characters" maxlength="24" />
+        <button class="btn" type="submit" id="passbtn">Continue</button>
+      </form>
+    </div>
+    <!-- step 2: name -->
+    <div id="nameStep" class="gone">
+      <div class="brand">You're in</div>
+      <h1>What's your name?</h1>
+      <p class="sub">We'll show it each time you pop a balloon and on the leaderboard.</p>
+      <form class="form" id="nameform" autocomplete="off">
+        <input class="input" id="nameinput" placeholder="Your name" maxlength="20" autocapitalize="words" />
+        <button class="btn" type="submit" id="namebtn">Let's pop 🎈</button>
+      </form>
+    </div>
+    <!-- step 3: waiting room -->
+    <div id="waitStep" class="gone">
+      <div class="brand">Waiting room</div>
+      <h1>🎈 Get ready…</h1>
+      <p class="sub"><span id="waitCount">0</span> in the room. Someone enter the magic word to start for everyone.</p>
+      <div class="roster" id="roster"></div>
+      <form class="form" id="startform" autocomplete="off">
+        <input class="input" id="startinput" placeholder="Magic word to start" maxlength="24" autocapitalize="none" autocorrect="off" />
+        <button class="btn" type="submit" id="startbtn">Start the game 🚀</button>
+      </form>
+    </div>
+    <div class="live"><span class="dot"></span><span id="lobbyPlayers">0</span> in the room</div>
+  </section>
+
+  <!-- GAME HUD + FIELD -->
+  <div id="hud" class="hidden">
+    <div class="hbrand">Nomad<span>OS</span></div>
+    <div class="bar"><div id="barfill"></div></div>
+    <div class="count"><span id="popped">0</span>/<span id="target">0</span></div>
+  </div>
+  <aside id="board" class="hidden"><h3>Leaderboard</h3><ol id="boardList"></ol></aside>
+  <div id="field" class="hidden"></div>
+  <div id="flash"></div>
+  <div id="countdown"></div>
+
+  <!-- REVEAL -->
+  <canvas id="fireworks" class="hidden"></canvas>
+  <section id="reveal" class="screen hidden">
+    <div class="kicker" id="rk">The reveal</div>
+    <h1 class="big" id="rb">🎉 <em>Magnet Medical</em><br/>has signed!</h1>
+    <div class="line" id="rl">The <b>first Nomad OS customer.</b></div>
+    <div class="line" id="rwin" style="font-size:clamp(15px,3.6vw,21px);color:var(--muted);margin-top:14px"></div>
+  </section>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+
+  const els = {
+    app: $('#app'), flash: $('#flash'),
+    lobby: $('#lobby'), passStep: $('#passStep'), nameStep: $('#nameStep'), waitStep: $('#waitStep'),
+    passform: $('#passform'), passinput: $('#passinput'), passbtn: $('#passbtn'),
+    nameform: $('#nameform'), nameinput: $('#nameinput'), namebtn: $('#namebtn'),
+    startform: $('#startform'), startinput: $('#startinput'), startbtn: $('#startbtn'),
+    roster: $('#roster'), waitCount: $('#waitCount'),
+    lobbyPlayers: $('#lobbyPlayers'),
+    hud: $('#hud'), field: $('#field'), barfill: $('#barfill'),
+    popped: $('#popped'), target: $('#target'),
+    board: $('#board'), boardList: $('#boardList'),
+    countdown: $('#countdown'), fireworks: $('#fireworks'), reveal: $('#reveal'),
+  };
+
+  let clientId = null;
+  let myPass = '';           // validated passcode, resent on join
+  let myName = '';
+  let joinedOk = false;      // this client is a player
+  let phase = 'LOBBY';
+  let revealActive = false;
+  const balloonEls = new Map();     // id -> element
+  const scores = new Map();         // clientId -> { name, score }
+
+  // ---------- audio ----------
+  let audio = null, master = null;
+  function ensureAudio() {
+    try {
+      if (!audio) {
+        audio = new (window.AudioContext || window.webkitAudioContext)();
+        master = audio.createGain(); master.gain.value = 0.9; master.connect(audio.destination);
+      }
+      if (audio.state === 'suspended') audio.resume();
+    } catch (_) {}
+  }
+  const aNow = () => (audio ? audio.currentTime : 0);
+  function popSound() {
+    if (!audio) return;
+    try {
+      const t = audio.currentTime;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(420 + Math.random() * 260, t);
+      o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
+      g.gain.setValueAtTime(0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.15);
+    } catch (_) {}
+  }
+  // Noise burst through a lowpass — the body of booms/explosions.
+  function noiseBurst(t, dur, gain, cutoff) {
+    if (!audio) return;
+    const n = Math.max(1, Math.floor(audio.sampleRate * dur));
+    const buf = audio.createBuffer(1, n, audio.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = audio.createBufferSource(); src.buffer = buf;
+    const lp = audio.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff || 1000;
+    const g = audio.createGain(); g.gain.value = gain;
+    src.connect(lp); lp.connect(g); g.connect(master); src.start(t);
+  }
+  function boom(t, freq, gain) {
+    if (!audio) return;
+    freq = freq || 90; gain = gain == null ? 0.8 : gain;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 2.2, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + 0.28);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.55);
+    noiseBurst(t, 0.09, gain * 0.5, 1600);
+  }
+  function riser(t, dur) {
+    if (!audio) return;
+    const o = audio.createOscillator(), g = audio.createGain(), lp = audio.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(1500, t + dur);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(400, t);
+    lp.frequency.exponentialRampToValueAtTime(5000, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.25);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.3);
+  }
+  function explosionSound(t) {
+    boom(t, 60, 1.0);
+    noiseBurst(t, 0.7, 0.55, 3200);
+    for (let i = 0; i < 14; i++) noiseBurst(t + 0.08 + Math.random() * 0.6, 0.05, 0.14, 7000);
+  }
+  function fanfare(t) {
+    if (!audio) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      const st = t + i * 0.07;
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.exponentialRampToValueAtTime(0.2, st + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 1.3);
+      o.connect(g); g.connect(master); o.start(st); o.stop(st + 1.4);
+    });
+  }
+
+  // ---------- networking ----------
+  function action(payload) {
+    return fetch('/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ clientId }, payload)),
+    }).then((r) => r.json()).catch(() => ({ ok: false }));
+  }
+
+  const es = new EventSource('/events');
+  es.addEventListener('welcome', (e) => {
+    clientId = JSON.parse(e.data).clientId;
+    els.passbtn.disabled = false;
+    els.passbtn.textContent = 'Continue';
+  });
+  es.addEventListener('state', (e) => applyState(JSON.parse(e.data)));
+  es.addEventListener('players', (e) => { const d = JSON.parse(e.data); setPlayers(d.players); syncBoard(d.leaderboard); });
+  es.addEventListener('spawn', (e) => { JSON.parse(e.data).balloons.forEach(addBalloon); });
+  es.addEventListener('pop', (e) => onPop(JSON.parse(e.data)));
+  es.addEventListener('reveal', (e) => { const d = JSON.parse(e.data); syncBoard(d.leaderboard); if (!revealActive) doReveal(); });
+
+  // ---------- screens ----------
+  const show = (el) => el.classList.remove('hidden');
+  const hide = (el) => el.classList.add('hidden');
+
+  // Which lobby step is visible: 'pass' | 'name' | 'wait'
+  function showStep(step) {
+    els.passStep.classList.toggle('gone', step !== 'pass');
+    els.nameStep.classList.toggle('gone', step !== 'name');
+    els.waitStep.classList.toggle('gone', step !== 'wait');
+  }
+  function renderRoster() {
+    const rows = [...scores.entries()];
+    els.waitCount.textContent = rows.length;
+    els.roster.innerHTML = rows.length
+      ? rows.map(([id, p]) => `<span class="chip ${id === clientId ? 'me' : ''}">${escapeHtml(p.name)}</span>`).join('')
+      : '<span class="empty">Waiting for players…</span>';
+  }
+
+  function setPlayers(n) { els.lobbyPlayers.textContent = n; }
+  function setProgress(popped, target) {
+    els.popped.textContent = popped;
+    els.target.textContent = target;
+    els.barfill.style.width = (target ? Math.min(100, (popped / target) * 100) : 0) + '%';
+  }
+
+  function applyState(s) {
+    setPlayers(s.players);
+    setProgress(s.popped, s.target);
+    if (s.leaderboard) syncBoard(s.leaderboard);
+    phase = s.phase;
+
+    if (phase !== 'REVEAL' && revealActive) teardownReveal();
+
+    if (phase === 'LOBBY') {
+      teardownReveal();
+      clearField();
+      show(els.lobby); hide(els.hud); hide(els.board); hide(els.field);
+      // Players who've joined wait in the room; everyone else finishes signing in.
+      if (joinedOk) { showStep('wait'); renderRoster(); }
+      return;
+    }
+
+    if (joinedOk) { hide(els.lobby); show(els.hud); show(els.board); show(els.field); }
+
+    if (phase === 'COUNTDOWN') { clearField(); if (joinedOk) runCountdown(s.countdownMs); }
+    if (phase === 'PLAYING') { rebuildField(s.balloons); }
+    if (phase === 'REVEAL' && !revealActive) { rebuildField(s.balloons); doReveal(); }
+  }
+
+  // ---------- leaderboard ----------
+  function syncBoard(list) {
+    scores.clear();
+    (list || []).forEach((p) => scores.set(p.id, { name: p.name, score: p.score }));
+    renderBoard();
+    renderRoster();
+  }
+  function bumpScore(id, name, score) {
+    scores.set(id, { name, score });
+    renderBoard();
+  }
+  function renderBoard() {
+    const rows = [...scores.entries()]
+      .map(([id, p]) => ({ id, name: p.name, score: p.score }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    const medals = ['🥇', '🥈', '🥉'];
+    els.boardList.innerHTML = rows.slice(0, 8).map((r, i) => `
+      <li class="${r.id === clientId ? 'me' : ''}">
+        <span class="rank">${medals[i] || (i + 1)}</span>
+        <span class="nm">${escapeHtml(r.name)}</span>
+        <span class="sc">${r.score}</span>
+      </li>`).join('') || '<li><span class="nm" style="color:var(--muted)">No pops yet…</span></li>';
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  // ---------- balloons ----------
+  function addBalloon(b) {
+    if (balloonEls.has(b.id)) return;
+    const el = document.createElement('div');
+    el.className = 'balloon';
+    el.style.left = (b.x * 100) + '%';
+    el.style.top = (b.y * 100) + '%';
+    el.style.setProperty('--h', b.hue);
+    el.style.transform = 'scale(' + b.size + ')';
+    el.style.animationDelay = '-' + b.sway + 's';
+    el.dataset.h = b.hue;
+    el.innerHTML = '<div class="string"></div><div class="body"></div>';
+    el.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      if (phase !== 'PLAYING' || !joinedOk) return;
+      const r = el.getBoundingClientRect();
+      showName(r.left + r.width / 2, r.top + r.height / 2, myName, b.hue, true);
+      removeBalloon(b.id, true);
+      action({ type: 'pop', balloonId: b.id });
+    });
+    els.field.appendChild(el);
+    balloonEls.set(b.id, el);
+  }
+
+  function onPop(d) {
+    setProgress(d.popped, d.target);
+    if (d.by != null) bumpScore(d.by, d.byName, d.byScore);
+    const el = balloonEls.get(d.id);
+    // Someone else popped it — show their name where the balloon was.
+    if (el && d.by !== clientId) {
+      const r = el.getBoundingClientRect();
+      showName(r.left + r.width / 2, r.top + r.height / 2, d.byName, Number(el.dataset.h) || 175, false);
+    }
+    removeBalloon(d.id, d.by !== clientId);
+  }
+
+  function removeBalloon(id, withFx) {
+    const el = balloonEls.get(id);
+    if (!el) return;
+    balloonEls.delete(id);
+    if (withFx) { popSound(); burst(el); }
+    el.classList.add('pop-anim');
+    setTimeout(() => el.remove(), 200);
+  }
+
+  function burst(el) {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const h = el.dataset.h || '175';
+    for (let i = 0; i < 8; i++) {
+      const p = document.createElement('div');
+      const ang = (Math.PI * 2 * i) / 8, dist = 26 + Math.random() * 22;
+      p.style.cssText = `position:fixed;z-index:50;left:${cx}px;top:${cy}px;width:8px;height:8px;border-radius:50%;pointer-events:none;background:hsl(${h} 85% 60%);transition:transform .4s ease,opacity .4s ease`;
+      document.body.appendChild(p);
+      requestAnimationFrame(() => {
+        p.style.transform = `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist}px) scale(.2)`;
+        p.style.opacity = '0';
+      });
+      setTimeout(() => p.remove(), 450);
+    }
+  }
+
+  function showName(x, y, name, hue, mine) {
+    if (!name) return;
+    const el = document.createElement('div');
+    el.className = 'namepop';
+    el.textContent = name;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.color = mine ? '#fff' : `hsl(${hue} 80% 72%)`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  function clearField() { els.field.classList.remove('rise'); els.field.innerHTML = ''; balloonEls.clear(); }
+  function rebuildField(balloons) { clearField(); (balloons || []).forEach(addBalloon); }
+
+  // ---------- countdown ----------
+  function runCountdown(ms) {
+    let n = Math.max(1, Math.ceil(ms / 1000));
+    const tick = () => {
+      els.countdown.innerHTML = '<b class="cd-anim">' + (n > 0 ? n : 'GO!') + '</b>';
+      if (n > 0) { n--; setTimeout(tick, 1000); }
+      else setTimeout(() => { els.countdown.innerHTML = ''; }, 700);
+    };
+    tick();
+  }
+
+  // ---------- reveal (cinematic) ----------
+  let fw = null;
+  let dramaTimers = [];
+  const dT = (fn, ms) => { const id = setTimeout(fn, ms); dramaTimers.push(id); return id; };
+
+  function flashScreen(color, peak) {
+    els.flash.style.background = color;
+    els.flash.style.transition = 'none';
+    els.flash.style.opacity = String(peak);
+    void els.flash.offsetWidth; // reflow so the fade actually animates
+    els.flash.style.transition = 'opacity .5s ease-out';
+    els.flash.style.opacity = '0';
+  }
+  function quake(cls) {
+    els.app.classList.remove('quake', 'bigquake');
+    void els.app.offsetWidth;
+    els.app.classList.add(cls);
+    dT(() => els.app.classList.remove(cls), cls === 'bigquake' ? 700 : 450);
+  }
+
+  function doReveal() {
+    revealActive = true;
+    if (audio && audio.state === 'suspended') audio.resume();
+
+    // Clear every other surface so the reveal owns the screen.
+    hide(els.lobby); hide(els.hud); hide(els.board);
+
+    // Balloons rush up and out.
+    els.field.classList.add('rise');
+    balloonEls.forEach((el) => {
+      const drift = (Math.random() * 60 - 30);
+      el.style.transform = `translate(${drift}px, -130vh) scale(${0.8 + Math.random() * 0.6})`;
+      el.style.opacity = '0.9';
+    });
+
+    // Fireworks canvas on (ambient bursts build tension); rising drone + rumble.
+    show(els.fireworks);
+    startFireworks();
+    riser(aNow(), 2.9);
+    els.app.classList.add('rumble');
+
+    // "HERE WE GO…" then a slamming 3-2-1.
+    bigNum('buildup', 'HERE WE GO…', '');
+    countStep('3', 800, '#ff5a7a', 62);
+    countStep('2', 1550, '#ffd166', 82);
+    countStep('1', 2300, '#16d6c6', 104);
+
+    // THE DROP.
+    dT(finale, 3100);
+  }
+
+  function bigNum(cls, text, color) {
+    els.countdown.innerHTML = `<b class="rev ${cls}"${color ? ` style="color:${color}"` : ''}>${text}</b>`;
+  }
+  function countStep(n, at, color, freq) {
+    dT(() => {
+      bigNum('slam', n, color);
+      boom(aNow(), freq, 0.85);
+      flashScreen(color, 0.5);
+      quake('quake');
+      if (fw) fw.boom(innerWidth * 0.5, innerHeight * 0.42, color, 70);
+    }, at);
+  }
+
+  function finale() {
+    els.countdown.innerHTML = '';
+    els.app.classList.remove('rumble');
+    flashScreen('#ffffff', 0.95);
+    quake('bigquake');
+    explosionSound(aNow());
+    dT(() => fanfare(aNow()), 170);
+
+    if (fw) {
+      for (let i = 0; i < 22; i++) {
+        dT(() => fw.boom(innerWidth * (0.1 + Math.random() * 0.8), innerHeight * (0.08 + Math.random() * 0.5), null, 90), i * 70);
+      }
+      fw.confetti();
+      dT(() => fw.confetti(), 900);
+    }
+
+    // Crown the top popper.
+    const top = [...scores.values()].sort((a, b) => b.score - a.score)[0];
+    $('#rwin').textContent = top && top.score > 0 ? `🏆 Top popper: ${top.name} (${top.score})` : '';
+
+    // The reveal slams in.
+    show(els.reveal);
+    dT(() => $('#rk').classList.add('revealIn'), 200);
+    dT(() => { $('#rb').classList.add('slamIn'); boom(aNow(), 130, 0.55); }, 380);
+    dT(() => $('#rl').classList.add('revealIn'), 950);
+    dT(() => $('#rwin').classList.add('revealIn'), 1350);
+  }
+
+  function teardownReveal() {
+    revealActive = false;
+    dramaTimers.forEach(clearTimeout); dramaTimers = [];
+    els.app.classList.remove('rumble', 'quake', 'bigquake');
+    els.flash.style.transition = 'none'; els.flash.style.opacity = '0';
+    els.countdown.innerHTML = '';
+    hide(els.reveal); hide(els.fireworks);
+    ['#rk', '#rb', '#rl', '#rwin'].forEach((s) => { $(s).classList.remove('revealIn', 'slamIn'); });
+    stopFireworks();
+  }
+
+  // ---------- fireworks + confetti ----------
+  function startFireworks() {
+    const c = els.fireworks, ctx = c.getContext('2d');
+    let W, H, parts = [], conf = [], raf, last = 0, acc = 0;
+    const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
+    resize(); addEventListener('resize', resize);
+    const COLORS = ['#16d6c6', '#7cf9c0', '#ffd166', '#ff6b9d', '#7aa2ff', '#ffffff', '#b388ff'];
+    function explode(x, y, color, count) {
+      const col = color || COLORS[(Math.random() * COLORS.length) | 0];
+      const n = count || (60 + (Math.random() * 40 | 0));
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, sp = Math.random() * 5.5 + 1;
+        parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col, r: 2 + Math.random() * 1.6 });
+      }
+    }
+    function confetti() {
+      const CC = ['#16d6c6', '#ffd166', '#ff6b9d', '#7aa2ff', '#7cf9c0', '#ffffff', '#ff8f5a'];
+      for (let i = 0; i < 180; i++) {
+        conf.push({
+          x: Math.random() * W, y: -20 - Math.random() * H * 0.4,
+          vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4,
+          rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4,
+          w: 6 + Math.random() * 7, h: 9 + Math.random() * 8,
+          col: CC[(Math.random() * CC.length) | 0],
+        });
+      }
+    }
+    function frame(t) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(50, t - last); last = t; acc += dt;
+      if (acc > 420) { acc = 0; explode(W * (0.12 + Math.random() * 0.76), H * (0.12 + Math.random() * 0.5)); }
+      ctx.fillStyle = 'rgba(5,7,15,0.22)'; ctx.fillRect(0, 0, W, H);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.99; p.life -= 0.011;
+        if (p.life <= 0) { parts.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.col;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = conf.length - 1; i >= 0; i--) {
+        const p = conf[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.rot += p.vr;
+        if (p.y > H + 40) { conf.splice(i, 1); continue; }
+        ctx.globalAlpha = 1; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    raf = requestAnimationFrame(frame);
+    fw = {
+      stop: () => { cancelAnimationFrame(raf); removeEventListener('resize', resize); ctx.clearRect(0, 0, W, H); },
+      boom: explode,
+      confetti,
+    };
+  }
+  function stopFireworks() { if (fw) { fw.stop(); fw = null; } }
+
+  // ---------- lobby: step 1 passcode ----------
+  els.passbtn.disabled = true;
+  els.passbtn.textContent = 'Connecting…';
+  els.passform.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = els.passinput.value.trim();
+    if (!code || clientId == null) return;
+    ensureAudio();
+    els.passbtn.disabled = true;
+    const res = await action({ type: 'checkpass', passcode: code });
+    els.passbtn.disabled = false;
+    if (res.ok) {
+      myPass = code;
+      showStep('name');
+      setTimeout(() => els.nameinput.focus(), 50);
+    } else {
+      els.passinput.classList.add('err'); els.passinput.select();
+      setTimeout(() => els.passinput.classList.remove('err'), 500);
+    }
+  });
+
+  // ---------- lobby: step 2 name ----------
+  els.nameform.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = els.nameinput.value.trim();
+    if (!name) { els.nameinput.classList.add('err'); setTimeout(() => els.nameinput.classList.remove('err'), 500); return; }
+    els.namebtn.disabled = true;
+    const res = await action({ type: 'join', passcode: myPass, name });
+    els.namebtn.disabled = false;
+    if (res.ok) {
+      myName = name;
+      joinedOk = true;
+      // Into the waiting room — the game view appears once someone starts it.
+      showStep('wait');
+      renderRoster();
+      setTimeout(() => els.startinput.focus(), 50);
+    } else {
+      // passcode changed under us — back to step 1
+      showStep('pass');
+    }
+  });
+
+  // ---------- lobby: step 3 start ----------
+  els.startform.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = els.startinput.value.trim();
+    if (!key) return;
+    els.startbtn.disabled = true;
+    const res = await action({ type: 'start', key });
+    els.startbtn.disabled = false;
+    if (res.ok) {
+      els.startinput.value = '';
+    } else {
+      els.startinput.classList.add('err'); els.startinput.select();
+      setTimeout(() => els.startinput.classList.remove('err'), 500);
+    }
+  });
+})();
+</script>
+</body>
+</html>
