@@ -18,10 +18,10 @@ const PORT = Number(process.env.PORT || 3000);
 const PASSCODE = String(process.env.PASSCODE || 'NOMADOS').toUpperCase();
 const START_KEY = String(process.env.START_KEY || 'bread').toLowerCase();
 const COUNTDOWN_MS = Number(process.env.COUNTDOWN_MS || 3000);
-const SPAWN_INTERVAL_MS = Number(process.env.SPAWN_INTERVAL_MS || 100);
+const SPAWN_INTERVAL_MS = Number(process.env.SPAWN_INTERVAL_MS || 150);
 const MAX_ON_SCREEN = Number(process.env.MAX_ON_SCREEN || 600);
 // Target pops needed to win. Scales with number of players at game start.
-const TARGET_MIN = Number(process.env.TARGET_MIN || 200);
+const TARGET_MIN = Number(process.env.TARGET_MIN || 1000);
 const TARGET_PER_PLAYER = Number(process.env.TARGET_PER_PLAYER || 25);
 
 // ---- State ------------------------------------------------------------------
@@ -199,6 +199,39 @@ const server = http.createServer(async (req, res) => {
       if (err) { res.writeHead(500); res.end('index missing'); return; }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(buf);
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url === '/theme.mp3') {
+    const file = path.join(__dirname, 'public', 'theme.mp3');
+    fs.stat(file, (err, st) => {
+      if (err) { res.writeHead(404); res.end('no audio'); return; }
+      const range = req.headers.range;
+      if (range) {
+        const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+        let start = m[1] ? parseInt(m[1], 10) : 0;
+        let end = m[2] ? parseInt(m[2], 10) : st.size - 1;
+        if (isNaN(start)) start = 0;
+        if (isNaN(end) || end >= st.size) end = st.size - 1;
+        if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+        res.writeHead(206, {
+          'Content-Type': 'audio/mpeg',
+          'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${st.size}`,
+          'Content-Length': end - start + 1,
+          'Cache-Control': 'public, max-age=3600',
+        });
+        fs.createReadStream(file, { start, end }).pipe(res);
+      } else {
+        res.writeHead(200, {
+          'Content-Type': 'audio/mpeg',
+          'Accept-Ranges': 'bytes',
+          'Content-Length': st.size,
+          'Cache-Control': 'public, max-age=3600',
+        });
+        fs.createReadStream(file).pipe(res);
+      }
     });
     return;
   }

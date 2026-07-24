@@ -5,8 +5,20 @@ A tiny **realtime multiplayer** single-page game for a live reveal moment.
 Everyone enters a shared passcode and their name, the screen fills with balloons,
 and the whole room races to pop them together. Each pop flashes the popper's name
 and climbs a live leaderboard. Pop enough fast enough and the screen erupts: the
-balloons float up out of view and fireworks reveal that **Magnet Medical has
-signed as the first Nomad OS customer** — along with the top popper.
+poppables float up out of view and fireworks reveal that **Magnet Medical has
+signed as the first Nomad OS customer** — along with the full final leaderboard.
+
+The poppables **escalate with collective progress** — each stage has its own look,
+pop animation, and sound:
+
+| Progress | Form | Pop sound | Pop animation |
+| --- | --- | --- | --- |
+| 0 – ⅓ | 🎈 Balloons | high-pitched **SNAP!** | quick scale-up + colored confetti |
+| ⅓ – ⅔ | 🌯 Burritos | sloppy **SQUISH-SPLX!** | squash-flat + goo splatter |
+| ⅔ – done | 💫 Cosmic stars | heavy bass **BOOM!** | flash-scale + shockwave ring |
+
+When a threshold is crossed, everything on screen morphs to the next form and a
+big announcement flashes ("🌯 BURRITOS!", "🌟 COSMIC STARS!").
 
 ## Run it
 
@@ -68,9 +80,14 @@ dyno) so every player shares the same room.
 3. **Play** — balloons spawn faster than one person can clear; the room pops
    together. Each pop flashes the popper's name; a live leaderboard ranks everyone;
    the progress bar tracks pops toward the target.
-4. **Reveal** — target hit → balloons float up and out, fireworks fire, the
-   Magnet Medical announcement lands, and the top popper is crowned. This is the
-   finale (no in-app replay button).
+4. **Reveal** — target hit → a ~4.5s cinematic sequence: balloons rush up and
+   out, a rising-tension drone with screen rumble, a slamming **3-2-1 countdown**
+   (each number with a boom, color flash, and screen quake), then a white-flash
+   explosion with a firework barrage, confetti rain, and a fanfare — and only
+   *then* the Magnet Medical announcement slams in, followed by the full final
+   leaderboard (ranked, medals, your own row highlighted).
+   This is the finale (no in-app replay button). Sound is synthesized with the
+   Web Audio API and unlocks on the passcode tap, so keep device volume up.
 
 Between the name step and the countdown, players sit in a **waiting room** showing
 everyone's names; anyone types the start key (default `bread`, via `START_KEY`) to

@@ -102,7 +102,16 @@
     #board .rank { width: 20px; text-align: center; font-weight: 800; color: var(--muted); }
     #board .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
     #board .sc { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--teal); }
-    #board.reveal-board { position: static; width: min(360px, 86vw); margin: 26px auto 0; max-height: none; }
+    /* Full leaderboard shown on the reveal screen */
+    .revboard { width: min(400px, 88vw); margin: 26px auto 0; text-align: left; opacity: 0; transform: translateY(20px);
+      background: rgba(9,13,28,.6); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 12px; max-height: 40vh; overflow-y: auto; }
+    .revboard h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--teal); text-align: center; }
+    .revboard ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+    .revboard li { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 10px; background: rgba(255,255,255,.05); }
+    .revboard li.me { background: rgba(22,214,198,.16); box-shadow: inset 0 0 0 1px rgba(22,214,198,.45); }
+    .revboard .rank { width: 26px; text-align: center; font-weight: 800; color: var(--muted); }
+    .revboard .nm { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .revboard .sc { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--teal); }
 
     /* ---------- Balloons ---------- */
     #field { position: absolute; inset: 0; z-index: 10; overflow: hidden; }
@@ -130,7 +139,21 @@
       background: rgba(255,255,255,.35); transform: translateX(-50%);
     }
     @keyframes bob { 0%,100%{transform:translateY(0) rotate(-2deg)} 50%{transform:translateY(-14px) rotate(2deg)} }
-    .pop-anim { transform: scale(1.5); opacity: 0; transition: transform .18s ease, opacity .18s ease; }
+
+    /* Burrito / cosmic-star glyphs (share balloon layout + bob) */
+    .balloon .glyph { width: 100%; height: 100%; font-size: 48px; line-height: 72px; text-align: center; user-select: none; }
+    .balloon .glyph.star { text-shadow: 0 0 10px #8be9ff, 0 0 18px #b388ff; }
+    /* Flash when a poppable morphs into the next form */
+    .balloon.morph { animation: morphflash .45s ease; }
+    @keyframes morphflash { 0%,100%{filter:none} 45%{filter:brightness(1.9) drop-shadow(0 0 12px #fff)} }
+
+    /* Distinct pop animations (override bob + inline transform) */
+    .pop-balloon { animation: popBalloon .2s ease forwards; }
+    @keyframes popBalloon { 0%{transform:scale(1);opacity:1} 100%{transform:scale(1.5);opacity:0} }
+    .pop-burrito { animation: popBurrito .32s ease-in forwards; }
+    @keyframes popBurrito { 0%{transform:scale(1);opacity:1} 35%{transform:scaleX(1.5) scaleY(.55) rotate(-7deg)} 100%{transform:scaleX(2) scaleY(.25) rotate(9deg);opacity:0} }
+    .pop-star { animation: popStar .4s cubic-bezier(.2,.8,.2,1) forwards; }
+    @keyframes popStar { 0%{transform:scale(1);opacity:1;filter:brightness(1)} 30%{transform:scale(1.6);filter:brightness(2.4)} 100%{transform:scale(2.7);opacity:0;filter:brightness(1)} }
 
     #field.rise .balloon {
       transition: transform 2.6s cubic-bezier(.4,.05,.35,1), opacity 2.6s ease;
@@ -147,6 +170,21 @@
       0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
       20% { opacity: 1; }
       100% { opacity: 0; transform: translate(-50%, -160%) scale(1.05); }
+    }
+
+    /* Phase-change announcement */
+    #phasetoast {
+      position: absolute; top: 15%; left: 50%; transform: translateX(-50%); z-index: 58;
+      pointer-events: none; font-weight: 900; font-size: clamp(28px, 8vw, 64px);
+      color: #fff; text-shadow: 0 0 24px rgba(0,0,0,.6); white-space: nowrap;
+    }
+    #phasetoast.show { animation: phasePop 1.4s cubic-bezier(.2,.8,.2,1) forwards; }
+    @keyframes phasePop {
+      0% { opacity: 0; transform: translateX(-50%) scale(.4); }
+      18% { opacity: 1; transform: translateX(-50%) scale(1.12); }
+      32% { transform: translateX(-50%) scale(1); }
+      80% { opacity: 1; }
+      100% { opacity: 0; transform: translateX(-50%) scale(1.05); }
     }
 
     /* Countdown overlay */
@@ -219,8 +257,8 @@
     <!-- step 1: passcode -->
     <div id="passStep">
       <div class="brand">Nomad OS</div>
-      <h1>🎈 Balloon Pop</h1>
-      <p class="sub">Enter the passcode to join the room. Pop balloons together fast enough to trigger the reveal.</p>
+      <h1>🎈 Mystery 🎈</h1>
+      <p class="sub">Enter the passcode to join the room.</p>
       <form class="form" id="passform" autocomplete="off">
         <input class="input code" id="passinput" placeholder="PASSCODE" inputmode="text" autocapitalize="characters" maxlength="24" />
         <button class="btn" type="submit" id="passbtn">Continue</button>
@@ -230,7 +268,6 @@
     <div id="nameStep" class="gone">
       <div class="brand">You're in</div>
       <h1>What's your name?</h1>
-      <p class="sub">We'll show it each time you pop a balloon and on the leaderboard.</p>
       <form class="form" id="nameform" autocomplete="off">
         <input class="input" id="nameinput" placeholder="Your name" maxlength="20" autocapitalize="words" />
         <button class="btn" type="submit" id="namebtn">Let's pop 🎈</button>
@@ -260,14 +297,15 @@
   <div id="field" class="hidden"></div>
   <div id="flash"></div>
   <div id="countdown"></div>
+  <div id="phasetoast"></div>
+  <audio id="music" src="/theme.mp3" loop preload="auto"></audio>
 
   <!-- REVEAL -->
   <canvas id="fireworks" class="hidden"></canvas>
   <section id="reveal" class="screen hidden">
-    <div class="kicker" id="rk">The reveal</div>
     <h1 class="big" id="rb">🎉 <em>Magnet Medical</em><br/>has signed!</h1>
     <div class="line" id="rl">The <b>first Nomad OS customer.</b></div>
-    <div class="line" id="rwin" style="font-size:clamp(15px,3.6vw,21px);color:var(--muted);margin-top:14px"></div>
+    <div class="revboard" id="revboard"><h4>Final leaderboard</h4><ol id="revboardList"></ol></div>
   </section>
 
 </div>
@@ -278,7 +316,7 @@
   const $ = (s) => document.querySelector(s);
 
   const els = {
-    app: $('#app'), flash: $('#flash'),
+    app: $('#app'), flash: $('#flash'), music: $('#music'), phasetoast: $('#phasetoast'),
     lobby: $('#lobby'), passStep: $('#passStep'), nameStep: $('#nameStep'), waitStep: $('#waitStep'),
     passform: $('#passform'), passinput: $('#passinput'), passbtn: $('#passbtn'),
     nameform: $('#nameform'), nameinput: $('#nameinput'), namebtn: $('#namebtn'),
@@ -297,8 +335,51 @@
   let joinedOk = false;      // this client is a player
   let phase = 'LOBBY';
   let revealActive = false;
+  let currentKind = 0;              // 0 balloon, 1 burrito, 2 cosmic star (by progress)
   const balloonEls = new Map();     // id -> element
   const scores = new Map();         // clientId -> { name, score }
+
+  // Poppable kinds escalate with collective progress: balloons -> burritos -> stars.
+  const KINDS = [
+    { cls: 'kind-balloon', pop: 'pop-balloon', dur: 200, label: '🎈 Balloons!' },
+    { cls: 'kind-burrito', pop: 'pop-burrito', dur: 320, label: '🌯 BURRITOS!' },
+    { cls: 'kind-star', pop: 'pop-star', dur: 400, label: '🌟 COSMIC STARS!' },
+  ];
+  function kindFor(popped, target) {
+    if (!target) return 0;
+    const r = popped / target;
+    return r >= 2 / 3 ? 2 : r >= 1 / 3 ? 1 : 0;
+  }
+  function innerFor(kind) {
+    if (kind === 1) return '<div class="glyph">🌯</div>';
+    if (kind === 2) return '<div class="glyph star">💫</div>';
+    return '<div class="string"></div><div class="body"></div>';
+  }
+  function setKind(el, kind) {
+    el.dataset.kind = kind;
+    el.classList.remove('kind-balloon', 'kind-burrito', 'kind-star');
+    el.classList.add(KINDS[kind].cls);
+    el.innerHTML = innerFor(kind);
+  }
+  function reclassifyAll(kind) {
+    balloonEls.forEach((el) => {
+      setKind(el, kind);
+      el.classList.remove('morph'); void el.offsetWidth; el.classList.add('morph');
+    });
+  }
+  function updatePhase(popped, target) {
+    const k = kindFor(popped, target);
+    if (k !== currentKind) {
+      currentKind = k;
+      reclassifyAll(k);
+      phaseToast(KINDS[k].label);
+    }
+  }
+  function phaseToast(text) {
+    const t = els.phasetoast;
+    t.textContent = text;
+    t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+  }
 
   // ---------- audio ----------
   let audio = null, master = null;
@@ -312,18 +393,57 @@
     } catch (_) {}
   }
   const aNow = () => (audio ? audio.currentTime : 0);
-  function popSound() {
+  // Balloon: high-pitched SNAP!
+  function snapSound() {
+    if (!audio) return;
+    try {
+      const t = audio.currentTime;
+      noiseBurst(t, 0.025, 0.5, 9000); // bright click
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(1900 + Math.random() * 300, t);
+      o.frequency.exponentialRampToValueAtTime(760, t + 0.05);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.06);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.07);
+    } catch (_) {}
+  }
+  // Burrito: sloppy SQUISH-SPLX!
+  function squishSound() {
+    if (!audio) return;
+    try {
+      const t = audio.currentTime, dur = 0.24;
+      // wet body: noise with a lowpass sweeping down
+      const n = Math.floor(audio.sampleRate * dur);
+      const buf = audio.createBuffer(1, n, audio.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = audio.createBufferSource(); src.buffer = buf;
+      const lp = audio.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1500, t); lp.frequency.exponentialRampToValueAtTime(280, t + dur);
+      const g = audio.createGain(); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(lp); lp.connect(g); g.connect(master); src.start(t);
+      // squelch: pitch-bent saw dropping
+      const o = audio.createOscillator(), og = audio.createGain(), ol = audio.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(85, t + dur);
+      ol.type = 'lowpass'; ol.frequency.value = 900;
+      og.gain.setValueAtTime(0.14, t); og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(ol); ol.connect(og); og.connect(master); o.start(t); o.stop(t + dur + 0.02);
+    } catch (_) {}
+  }
+  // Cosmic star: heavy bass-boosted BOOM!
+  function boomSound() {
     if (!audio) return;
     try {
       const t = audio.currentTime;
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(420 + Math.random() * 260, t);
-      o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
-      g.gain.setValueAtTime(0.22, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o.connect(g); g.connect(master);
-      o.start(t); o.stop(t + 0.15);
+      o.type = 'sine';
+      o.frequency.setValueAtTime(130, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.32);
+      g.gain.setValueAtTime(0.5, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5);
+      noiseBurst(t, 0.06, 0.32, 2200); // punch transient
     } catch (_) {}
   }
   // Noise burst through a lowpass — the body of booms/explosions.
@@ -380,6 +500,49 @@
       g.gain.exponentialRampToValueAtTime(0.001, st + 1.3);
       o.connect(g); g.connect(master); o.start(st); o.stop(st + 1.4);
     });
+  }
+
+  // ---------- background music ----------
+  const MUSIC_VOL = 0.35;
+  let musicFade = null;
+  // Unlock playback on a real user gesture so it can later start from a network event.
+  function primeMusic() {
+    const m = els.music;
+    if (!m || m.dataset.primed) return;
+    m.dataset.primed = '1';
+    try {
+      m.muted = true;
+      const p = m.play();
+      if (p && p.then) p.then(() => { m.pause(); m.currentTime = 0; m.muted = false; }).catch(() => { m.muted = false; });
+    } catch (_) { m.muted = false; }
+  }
+  function startMusic() {
+    const m = els.music;
+    if (!m) return;
+    if (musicFade) { clearInterval(musicFade); musicFade = null; }
+    try {
+      m.muted = false; m.volume = MUSIC_VOL;
+      try { m.currentTime = 0; } catch (_) {} // start the track from the top each round
+      const p = m.play(); if (p && p.catch) p.catch(() => {});
+    } catch (_) {}
+  }
+  function stopMusic() {
+    const m = els.music;
+    if (!m) return;
+    if (musicFade) { clearInterval(musicFade); musicFade = null; }
+    try { m.pause(); m.currentTime = 0; } catch (_) {}
+  }
+  function fadeOutMusic(ms) {
+    const m = els.music;
+    if (!m || m.paused) return;
+    if (musicFade) clearInterval(musicFade);
+    const steps = 14, v0 = m.volume || MUSIC_VOL;
+    let i = 0;
+    musicFade = setInterval(() => {
+      i++;
+      try { m.volume = Math.max(0, v0 * (1 - i / steps)); } catch (_) {}
+      if (i >= steps) { clearInterval(musicFade); musicFade = null; try { m.pause(); m.currentTime = 0; } catch (_) {} }
+    }, Math.max(20, (ms || 600) / steps));
   }
 
   // ---------- networking ----------
@@ -439,6 +602,7 @@
     if (phase === 'LOBBY') {
       teardownReveal();
       clearField();
+      stopMusic();
       show(els.lobby); hide(els.hud); hide(els.board); hide(els.field);
       // Players who've joined wait in the room; everyone else finishes signing in.
       if (joinedOk) { showStep('wait'); renderRoster(); }
@@ -447,8 +611,8 @@
 
     if (joinedOk) { hide(els.lobby); show(els.hud); show(els.board); show(els.field); }
 
-    if (phase === 'COUNTDOWN') { clearField(); if (joinedOk) runCountdown(s.countdownMs); }
-    if (phase === 'PLAYING') { rebuildField(s.balloons); }
+    if (phase === 'COUNTDOWN') { clearField(); stopMusic(); currentKind = 0; if (joinedOk) runCountdown(s.countdownMs); }
+    if (phase === 'PLAYING') { currentKind = kindFor(s.popped, s.target); rebuildField(s.balloons); if (joinedOk) startMusic(); }
     if (phase === 'REVEAL' && !revealActive) { rebuildField(s.balloons); doReveal(); }
   }
 
@@ -488,7 +652,7 @@
     el.style.transform = 'scale(' + b.size + ')';
     el.style.animationDelay = '-' + b.sway + 's';
     el.dataset.h = b.hue;
-    el.innerHTML = '<div class="string"></div><div class="body"></div>';
+    setKind(el, currentKind);
     el.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       if (phase !== 'PLAYING' || !joinedOk) return;
@@ -503,9 +667,10 @@
 
   function onPop(d) {
     setProgress(d.popped, d.target);
+    updatePhase(d.popped, d.target);
     if (d.by != null) bumpScore(d.by, d.byName, d.byScore);
     const el = balloonEls.get(d.id);
-    // Someone else popped it — show their name where the balloon was.
+    // Someone else popped it — show their name where it was.
     if (el && d.by !== clientId) {
       const r = el.getBoundingClientRect();
       showName(r.left + r.width / 2, r.top + r.height / 2, d.byName, Number(el.dataset.h) || 175, false);
@@ -517,25 +682,48 @@
     const el = balloonEls.get(id);
     if (!el) return;
     balloonEls.delete(id);
-    if (withFx) { popSound(); burst(el); }
-    el.classList.add('pop-anim');
-    setTimeout(() => el.remove(), 200);
+    const kind = Number(el.dataset.kind) || 0;
+    if (withFx) { popKindSound(kind); burst(el, kind); }
+    el.classList.add(KINDS[kind].pop);
+    setTimeout(() => el.remove(), KINDS[kind].dur);
   }
 
-  function burst(el) {
+  function popKindSound(kind) {
+    if (kind === 1) squishSound();
+    else if (kind === 2) boomSound();
+    else snapSound();
+  }
+
+  function burst(el, kind) {
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const h = el.dataset.h || '175';
-    for (let i = 0; i < 8; i++) {
-      const p = document.createElement('div');
-      const ang = (Math.PI * 2 * i) / 8, dist = 26 + Math.random() * 22;
-      p.style.cssText = `position:fixed;z-index:50;left:${cx}px;top:${cy}px;width:8px;height:8px;border-radius:50%;pointer-events:none;background:hsl(${h} 85% 60%);transition:transform .4s ease,opacity .4s ease`;
-      document.body.appendChild(p);
-      requestAnimationFrame(() => {
-        p.style.transform = `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist}px) scale(.2)`;
-        p.style.opacity = '0';
-      });
-      setTimeout(() => p.remove(), 450);
+    const spark = (cols, count, opts) => {
+      opts = opts || {};
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement('div');
+        const ang = Math.random() * Math.PI * 2, dist = (opts.dist || 26) + Math.random() * (opts.spread || 22);
+        const sz = opts.size ? opts.size() : 8;
+        p.style.cssText = `position:fixed;z-index:50;left:${cx}px;top:${cy}px;width:${sz}px;height:${sz}px;border-radius:${opts.radius || '50%'};pointer-events:none;background:${cols[i % cols.length]};${opts.glow ? 'box-shadow:0 0 6px currentColor;' : ''}transition:transform .5s ${opts.ease || 'ease-out'},opacity .5s ease`;
+        document.body.appendChild(p);
+        requestAnimationFrame(() => {
+          p.style.transform = `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist + (opts.drop || 0)}px) rotate(${Math.random() * 180}deg) scale(.2)`;
+          p.style.opacity = '0';
+        });
+        setTimeout(() => p.remove(), 520);
+      }
+    };
+    if (kind === 1) { // burrito: sloppy goo splatter
+      spark(['#b5651d', '#e08a3c', '#f0c674', '#8c5a2b'], 11, { radius: '45%', drop: 34, ease: 'ease-in', size: () => 6 + Math.random() * 9 });
+    } else if (kind === 2) { // cosmic star: shockwave ring + bright sparks
+      const ring = document.createElement('div');
+      ring.style.cssText = `position:fixed;z-index:50;left:${cx}px;top:${cy}px;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;pointer-events:none;border:3px solid #b388ff;box-shadow:0 0 22px #8be9ff;transition:transform .45s ease-out,opacity .45s ease-out`;
+      document.body.appendChild(ring);
+      requestAnimationFrame(() => { ring.style.transform = 'scale(6)'; ring.style.opacity = '0'; });
+      setTimeout(() => ring.remove(), 470);
+      spark(['#ffffff', '#8be9ff', '#b388ff', '#ffd166'], 16, { dist: 30, spread: 42, glow: true, size: () => 4 + Math.random() * 3 });
+    } else { // balloon: colored confetti
+      const h = el.dataset.h || '175';
+      spark([`hsl(${h} 85% 60%)`], 8);
     }
   }
 
@@ -588,6 +776,7 @@
   function doReveal() {
     revealActive = true;
     if (audio && audio.state === 'suspended') audio.resume();
+    fadeOutMusic(700); // duck the theme so the reveal's booms/fanfare land clean
 
     // Clear every other surface so the reveal owns the screen.
     hide(els.lobby); hide(els.hud); hide(els.board);
@@ -645,16 +834,28 @@
       dT(() => fw.confetti(), 900);
     }
 
-    // Crown the top popper.
-    const top = [...scores.values()].sort((a, b) => b.score - a.score)[0];
-    $('#rwin').textContent = top && top.score > 0 ? `🏆 Top popper: ${top.name} (${top.score})` : '';
+    // Final standings — full leaderboard.
+    renderRevBoard();
 
     // The reveal slams in.
     show(els.reveal);
     dT(() => $('#rk').classList.add('revealIn'), 200);
     dT(() => { $('#rb').classList.add('slamIn'); boom(aNow(), 130, 0.55); }, 380);
     dT(() => $('#rl').classList.add('revealIn'), 950);
-    dT(() => $('#rwin').classList.add('revealIn'), 1350);
+    dT(() => $('#revboard').classList.add('revealIn'), 1350);
+  }
+
+  function renderRevBoard() {
+    const rows = [...scores.entries()]
+      .map(([id, p]) => ({ id, name: p.name, score: p.score }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    const medals = ['🥇', '🥈', '🥉'];
+    $('#revboardList').innerHTML = rows.map((r, i) => `
+      <li class="${r.id === clientId ? 'me' : ''}">
+        <span class="rank">${medals[i] || (i + 1)}</span>
+        <span class="nm">${escapeHtml(r.name)}</span>
+        <span class="sc">${r.score}</span>
+      </li>`).join('') || '<li><span class="nm" style="color:var(--muted)">No pops recorded</span></li>';
   }
 
   function teardownReveal() {
@@ -664,7 +865,7 @@
     els.flash.style.transition = 'none'; els.flash.style.opacity = '0';
     els.countdown.innerHTML = '';
     hide(els.reveal); hide(els.fireworks);
-    ['#rk', '#rb', '#rl', '#rwin'].forEach((s) => { $(s).classList.remove('revealIn', 'slamIn'); });
+    ['#rk', '#rb', '#rl', '#revboard'].forEach((s) => { $(s).classList.remove('revealIn', 'slamIn'); });
     stopFireworks();
   }
 
@@ -733,6 +934,7 @@
     const code = els.passinput.value.trim();
     if (!code || clientId == null) return;
     ensureAudio();
+    primeMusic();
     els.passbtn.disabled = true;
     const res = await action({ type: 'checkpass', passcode: code });
     els.passbtn.disabled = false;
